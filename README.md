@@ -184,6 +184,16 @@ See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the 3-minute demo script and 
 
 ---
 
+## Troubleshooting
+
+- **Dependencies fail to install:** Upgrade pip with `python -m pip install --upgrade pip`, then run `python -m pip install -r requirements.txt` again.
+- **The dashboard does not start:** Make sure the virtual environment is activated and run `python -m streamlit run app.py` from the project directory.
+- **Research papers are not discovered:** Check your internet connection and try again. If arXiv is unavailable, use the application's offline sample data mode for a demo.
+- **Login configuration issues:** Follow the Initial Login Setup instructions above and check your local environment variables.
+- **Tests fail:** Run `.\\.venv\\Scripts\\python.exe -m pytest -v` and review the error output.
+
+---
+
 ## License
 
 MIT License — see [LICENSE](LICENSE).
