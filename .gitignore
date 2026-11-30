@@ -1,0 +1,29 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.key
+*.pem
+
+# Runtime database, exports, and logs
+data/*.db
+data/*.db-journal
+data/exports/
+logs/*.jsonl
+logs/*.log
+logs/__pycache__/
+
+# OS and IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
