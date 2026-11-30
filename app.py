@@ -517,26 +517,64 @@ def render_login() -> None:
             unsafe_allow_html=True,
         )
 
-        with st.form("login_form"):
-            st.subheader("Sign In")
-            username = st.text_input("Username", value=expected_user)
-            password = st.text_input("Password", type="password", placeholder="Enter configured password")
-            login_submitted = st.form_submit_button("Sign In", type="primary", use_container_width=True)
+        if "show_signup" not in st.session_state:
+            st.session_state.show_signup = False
 
-        if login_submitted:
-            if not credentials_configured:
-                st.error(
-                    "No password is configured in `.env` or `.streamlit/secrets.toml`. "
-                    "Set `RESEARCHWATCH_PASSWORD` or use Local Demo Access below."
+        if not st.session_state.show_signup:
+            if st.session_state.pop("signup_success_msg", None):
+                st.success("Account created successfully. You can now sign in.")
+
+            with st.form("login_form"):
+                st.subheader("Sign In")
+                username = st.text_input("Username", value=expected_user)
+                password = st.text_input("Password", type="password", placeholder="Enter configured password")
+                login_submitted = st.form_submit_button("Sign In", type="primary", use_container_width=True)
+
+            if login_submitted:
+                env_ok = credentials_configured and verify_dashboard_credentials(
+                    username, password, expected_user, expected_pw, expected_hash
                 )
-            elif verify_dashboard_credentials(username, password, expected_user, expected_pw, expected_hash):
-                st.session_state.authenticated = True
-                st.session_state.auth_user = username.strip()
-                st.rerun()
-            else:
-                st.error("Invalid username or password.")
+                db_ok = db.verify_registered_user(username, password)
+                if env_ok or db_ok:
+                    st.session_state.authenticated = True
+                    st.session_state.auth_user = username.strip()
+                    st.rerun()
+                elif not credentials_configured and username.strip().lower() == expected_user.lower():
+                    st.error(
+                        "No password is configured in `.env` or `.streamlit/secrets.toml`. "
+                        "Set `RESEARCHWATCH_PASSWORD`, sign up for an account, or use Local Demo Access below."
+                    )
+                else:
+                    st.error("Invalid username or password.")
 
-        if not credentials_configured:
+            if st.button("Don't have an account? Sign up", use_container_width=True):
+                st.session_state.show_signup = True
+                st.rerun()
+        else:
+            with st.form("signup_form"):
+                st.subheader("Create Account")
+                new_user = st.text_input("Username", placeholder="Choose a username (3-64 chars)")
+                new_pw = st.text_input("Password", type="password", placeholder="At least 6 characters")
+                confirm_pw = st.text_input("Confirm Password", type="password", placeholder="Re-enter password")
+                signup_submitted = st.form_submit_button("Create Account", type="primary", use_container_width=True)
+
+            if signup_submitted:
+                if new_pw != confirm_pw:
+                    st.error("Passwords do not match.")
+                else:
+                    ok, msg = db.create_user(new_user, new_pw, reserved_username=expected_user)
+                    if ok:
+                        st.session_state.signup_success_msg = msg
+                        st.session_state.show_signup = False
+                        st.rerun()
+                    else:
+                        st.error(msg)
+
+            if st.button("Already have an account? Back to Sign In", use_container_width=True):
+                st.session_state.show_signup = False
+                st.rerun()
+
+        if not credentials_configured and not st.session_state.show_signup:
             st.info(
                 "Initial Setup: Copy `.env.example` to `.env` and set `RESEARCHWATCH_USERNAME` and "
                 "`RESEARCHWATCH_PASSWORD` (or `RESEARCHWATCH_PASSWORD_HASH`) to enforce password login."

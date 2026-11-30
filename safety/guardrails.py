@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+import secrets
 import threading
 from pathlib import Path
 from typing import List, Tuple
@@ -185,3 +186,26 @@ def verify_dashboard_credentials(
     if expected_password:
         return hmac.compare_digest(password or "", expected_password)
     return False
+
+
+PBKDF2_ITERATIONS = 100_000
+
+
+def hash_user_password(password: str) -> str:
+    """Hash a user password with a random 16-byte salt using PBKDF2-HMAC-SHA256."""
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), PBKDF2_ITERATIONS)
+    return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${salt}${dk.hex()}"
+
+
+def verify_user_password(password: str, stored_hash: str) -> bool:
+    """Verify a plaintext password against a stored PBKDF2-HMAC-SHA256 hash in constant time."""
+    try:
+        scheme, iters_str, salt, expected_hex = stored_hash.split("$", 3)
+        if scheme != "pbkdf2_sha256":
+            return False
+        iters = int(iters_str)
+        dk = hashlib.pbkdf2_hmac("sha256", (password or "").encode("utf-8"), salt.encode("utf-8"), iters)
+        return hmac.compare_digest(dk.hex(), expected_hex)
+    except (ValueError, TypeError):
+        return False

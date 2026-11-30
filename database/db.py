@@ -12,7 +12,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import config
 from models import BriefingReport, Paper, PaperAnalysis, RunSummary, utc_now_iso
-from safety.guardrails import safe_resolve_output_path
+from safety.guardrails import hash_user_password, safe_resolve_output_path, verify_user_password
 
 
 def normalize_title(title: str) -> str:
@@ -106,6 +106,12 @@ class ResearchDatabase:
                     research_gap_hypotheses_json TEXT NOT NULL,
                     paper_summaries_json TEXT NOT NULL,
                     markdown_content TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS users (
+                    username TEXT PRIMARY KEY,
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
                 );
                 """
             )
@@ -433,3 +439,49 @@ class ResearchDatabase:
                     }
                 )
         return target
+
+    def create_user(
+        self,
+        username: str,
+        password: str,
+        reserved_username: Optional[str] = None,
+    ) -> Tuple[bool, str]:
+        """Register a new user with a salted PBKDF2 password hash. Prevents duplicates."""
+        clean_user = (username or "").strip()
+        if len(clean_user) < 3 or len(clean_user) > 64:
+            return False, "Username must be between 3 and 64 characters."
+        if not re.match(r"^[A-Za-z0-9_.-]+$", clean_user):
+            return False, "Username may only contain letters, digits, '_', '-', and '.'."
+        if len(password or "") < 6:
+            return False, "Password must be at least 6 characters."
+        if reserved_username and clean_user.lower() == reserved_username.strip().lower():
+            return False, "That username is already taken."
+
+        with self._connect() as conn:
+            existing = conn.execute(
+                "SELECT 1 FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1",
+                (clean_user,),
+            ).fetchone()
+            if existing:
+                return False, "That username is already registered."
+
+            pw_hash = hash_user_password(password)
+            conn.execute(
+                "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
+                (clean_user, pw_hash, utc_now_iso()),
+            )
+        return True, "Account created successfully. You can now sign in."
+
+    def verify_registered_user(self, username: str, password: str) -> bool:
+        """Verify credentials against a registered SQLite user account."""
+        clean_user = (username or "").strip()
+        if not clean_user or not password:
+            return False
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT password_hash FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1",
+                (clean_user,),
+            ).fetchone()
+        if row is None:
+            return False
+        return verify_user_password(password, row["password_hash"])

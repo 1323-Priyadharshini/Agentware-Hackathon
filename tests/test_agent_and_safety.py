@@ -110,3 +110,27 @@ def test_credential_verification():
     assert not verify_dashboard_credentials("researcher", "wrong", "researcher", expected_password_hash=pw_hash)
     assert verify_dashboard_credentials("admin", "pw123", "admin", expected_password="pw123")
     assert not verify_dashboard_credentials("admin", "", "admin", expected_password="")
+
+
+def test_user_registration_and_login(tmp_path):
+    db = ResearchDatabase(db_path=tmp_path / "users.db")
+
+    ok, _ = db.create_user("alice_ai", "strongpass123", reserved_username="researcher")
+    assert ok is True
+
+    # Duplicate username (case-insensitive) and reserved username rejected
+    ok_dup, msg_dup = db.create_user("Alice_AI", "anotherpass", reserved_username="researcher")
+    assert ok_dup is False
+    assert "already registered" in msg_dup.lower()
+
+    ok_res, _ = db.create_user("researcher", "anotherpass", reserved_username="researcher")
+    assert ok_res is False
+
+    # Short password rejected
+    ok_short, _ = db.create_user("bob", "123", reserved_username="researcher")
+    assert ok_short is False
+
+    # Verify salted PBKDF2 login
+    assert db.verify_registered_user("alice_ai", "strongpass123") is True
+    assert db.verify_registered_user("alice_ai", "wrongpass") is False
+    assert db.verify_registered_user("unknown", "strongpass123") is False
